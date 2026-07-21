@@ -6,10 +6,10 @@ from pathlib import Path
 import cv2
 import subprocess
 import numpy as np
-from image_processing import white_balance, segment_specimen
+from image_processing import white_balance, segment_specimen, locate_center_of_specimen
 
 # parameters
-image_directory = Path("G:/Shared drives/Halter-Paydarfar-Pastel Research/Specimen Imaging/data_clinical_deidentified/1697-006/stereo/exvivo/L")
+image_directory = Path("G:/Shared drives/Halter-Paydarfar-Pastel Research/Specimen Imaging/data_clinical_deidentified/1697-006/stereo/exvivo/rect")
 
 # clear terminal
 subprocess.run('cls' if os.name == 'nt' else 'clear', shell=True)
@@ -30,23 +30,25 @@ previm = None
 for fidx in range(len(image_files)):
     image_file = image_files[fidx]
 
-    # load image
+    # load image and convert to 8 bit
     print(f"Loading image: {image_file.name}")  
-
     im = cv2.imread(str(image_file), cv2.IMREAD_UNCHANGED)
-    ratio = np.amax(im) / 256 ;       
+    ratio = np.amax(im) / 255       
     im = (im / ratio).astype('uint8')
-    
-    imwb = white_balance(im)
-    cv2.imshow("White Balanced Image", imwb)
 
-    cv2.waitKey(0)
+    # white balance the image
+    imwb = white_balance(im)
+    # cv2.imshow("Original(L) and White Balanced (R)", cv2.hconcat([im, imwb]))
+    # cv2.waitKey(0)
+    # continue
+    im = imwb 
     
-    
-    im_bw = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)
-    
+    locate_center_of_specimen(im)
+    continue
+
     
     # find akaze features in image
+    im_bw = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)
     akaze = cv2.AKAZE_create()
     keypoints, descriptors = akaze.detectAndCompute(im_bw, None) 
     all_kp.append(keypoints)
