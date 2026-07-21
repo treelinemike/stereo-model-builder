@@ -45,7 +45,6 @@ for fidx in range(len(image_files)):
     
     locate_center_of_specimen(im)
     continue
-
     
     # find akaze features in image
     im_bw = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)
@@ -59,7 +58,6 @@ for fidx in range(len(image_files)):
         descriptor = descriptors[idx]
         print(f"Keypoint at ({kp.pt[0]:.2f}, {kp.pt[1]:.2f}) with size {kp.size:.2f} and angle {kp.angle:.2f} with descriptor length {len(descriptor)}")
     
-
     # add keypoints to image
     im = cv2.drawKeypoints(im, keypoints, None, color=(0, 255, 0), flags=cv2.DRAW_MATCHES_FLAGS_DRAW_RICH_KEYPOINTS)    
 
