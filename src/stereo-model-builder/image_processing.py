@@ -4,13 +4,79 @@
 from email.mime import image
 
 import cv2 as cv
+from cv2.gapi import mask
 import numpy as np
+
+def segment_specimen(im, approx_centroid, debug=False):
+
+    if debug:
+        print(f"Segmenting region close to {approx_centroid}")
+
+    # convert to HSV and find regions with >22% saturation
+    hsv = cv.cvtColor(im, cv.COLOR_BGR2HSV)   # note: opencv uses H: 0-180, S: 0-255, V: 0-255
+    mask = cv.inRange(hsv, (0, 56, 0), (180, 255, 255))
+    
+    # open then close image
+    kernel_disk = cv.getStructuringElement(cv.MORPH_ELLIPSE, (2,2))
+    mask = cv.morphologyEx(mask, cv.MORPH_OPEN, kernel_disk)
+    mask = cv.morphologyEx(mask, cv.MORPH_CLOSE, kernel_disk)
+    if debug:
+        cv.imshow("Segmenting specimen",mask)
+        cv.waitKey(0)
+
+    # remove stringy edges
+    # in MATLAB we did this after region detection, but that yields a
+    kernel_disk = cv.getStructuringElement(cv.MORPH_ELLIPSE, (3,3))
+    mask = cv.morphologyEx(mask, cv.MORPH_ERODE, kernel_disk)
+    if debug:
+        cv.imshow("Segmenting specimen",mask)
+        cv.waitKey(0)
+
+    # find connected regions
+    (num_labels, labels, stats, centroids) = cv.connectedComponentsWithStats(mask,connectivity=8, ltype=cv.CV_32S)
+    stats = stats[1:]  # remove the background label
+    centroids = centroids[1:]  # remove the background label
+    
+    # find the region closest to the approximate centroid
+    dists = np.array([]) 
+    for centroid in centroids:
+        dists = np.append(dists,np.linalg.norm(centroid - approx_centroid))
+    minidx = np.argmin(dists)
+    minval = dists[minidx]
+    if debug:
+        print(f"Minval: {minval} at minidx: {minidx}")
+    
+
+    # extract the identified region
+    mask = np.ones(labels.shape, dtype=np.int32)
+    mask = cv.compare(labels, (minidx + 1)*mask, cv.CMP_EQ)
+    if debug:
+        cv.imshow("Segmenting specimen",mask)
+        cv.waitKey(0)
+    
+    # Find ONLY the external contours
+    contours, _ = cv.findContours(mask, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE)
+
+    # Create a blank mask and draw the filled contours (-1 thickness fills the shape)
+    filled_image = np.zeros_like(mask)
+    cv.drawContours(filled_image, contours, -1, (255), thickness=cv.FILLED)
+    if debug:
+        cv.imshow("Segmenting specimen",filled_image)
+        cv.waitKey(0)
+
+
+    # Bitwise-AND mask and original image
+    #segmented_image = cv.bitwise_and(image, image, mask=mask)
+    
+    return im
 
 def locate_center_of_specimen(image, debug = False):
     """
     Find center of reddest section of image after blurring
+    Returns coordinates of centroid of reddest region
+    This point can be used to later select the correct region during segmentation
     """
-    # Convert to grayscale
+    # convert to HSV
     hsv = cv.cvtColor(image, cv.COLOR_BGR2HSV)   # note: opencv uses H: 0-180, S: 0-255, V: 0-255
     max_hue = np.max(hsv[:,:,0])
     if debug:
@@ -66,7 +132,8 @@ def locate_center_of_specimen(image, debug = False):
         cv.waitKey(0)
 
     # plot centroid on the image
-    im_with_centroid = cv.circle(image, (int(cX), int(cY)), 8, (255, 255, 255), -1)
+    im_with_centroid = image.copy() # copy image so we don't mess with the original 
+    im_with_centroid = cv.circle(im_with_centroid, (int(cX), int(cY)), 8, (255, 255, 255), -1)
     im_with_centroid = cv.circle(im_with_centroid, (int(cX), int(cY)), 5, (0, 255, 0), -1)
     if debug:
         cv.imshow("Finding centroid", im_with_centroid)   
@@ -76,10 +143,15 @@ def locate_center_of_specimen(image, debug = False):
     # return the centroid coordinates
     return (cX, cY)
 
-# assuming 8 bit color
-def white_balance(image, debug = False):
+
+def white_balance(im, debug = False):
+    """
+    White balance image
+    Assumes 8 bit color
+    Returns the white balanced image (vs. operating on original)
+    """
     # convert to HSV
-    hsv = cv.cvtColor(image, cv.COLOR_BGR2HSV)  # note: opencv uses H: 0-180, S: 0-255, V: 0-255
+    hsv = cv.cvtColor(im, cv.COLOR_BGR2HSV)  # note: opencv uses H: 0-180, S: 0-255, V: 0-255
     white_mask = cv.inRange(hsv, (0, 0, 64), (180, 51, 255))
     
     if debug:
@@ -87,33 +159,14 @@ def white_balance(image, debug = False):
         print(f"Number of white pixels: {np.sum(white_mask > 0)}")
 
     # calculate the average color of the white areas
-    avg_color = cv.mean(image, mask=white_mask)[:3]
+    avg_color = cv.mean(im, mask=white_mask)[:3]
     if debug:
         print(f"Average color of white areas: {avg_color}")
 
-    image[:,:,0] = np.clip(image[:,:,0] * (255.0 / avg_color[0]), 0, 255)
-    image[:,:,1] = np.clip(image[:,:,1] * (255.0 / avg_color[1]), 0, 255)
-    image[:,:,2] = np.clip(image[:,:,2] * (255.0 / avg_color[2]), 0, 255)
+    # adjust output image setting average white value as fully white
+    imout = im.copy()
+    imout[:,:,0] = np.clip(imout[:,:,0] * (255.0 / avg_color[0]), 0, 255)
+    imout[:,:,1] = np.clip(imout[:,:,1] * (255.0 / avg_color[1]), 0, 255)
+    imout[:,:,2] = np.clip(imout[:,:,2] * (255.0 / avg_color[2]), 0, 255)
 
-    return image.astype('uint8')
-
-
-def segment_specimen(image):
-    """
-    Segment the specimen from the background using color thresholding.
-    This is a placeholder function and should be replaced with a more robust segmentation method.
-    """
-    # Convert to HSV color space
-    hsv = cv.cvtColor(image, cv.COLOR_BGR2HSV)   # note: opencv uses H: 0-180, S: 0-255, V: 0-255
-
-    # Define range of colors to segment (this is an example, adjust as needed)
-    lower_color = np.array([0, 50, 50])
-    upper_color = np.array([10, 255, 255])
-
-    # Threshold the HSV image to get only the desired colors
-    mask = cv.inRange(hsv, lower_color, upper_color)
-
-    # Bitwise-AND mask and original image
-    segmented_image = cv.bitwise_and(image, image, mask=mask)
-
-    return segmented_image
+    return imout.astype('uint8')
