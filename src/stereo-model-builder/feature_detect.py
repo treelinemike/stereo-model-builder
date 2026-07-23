@@ -43,10 +43,9 @@ for fidx in range(len(image_files)):
     # continue
     im = im_wb  # note: this is a reference assignment in Python vs. a copy operation
     
-    centroid = locate_center_of_specimen(im)
-    im_seg = segment_specimen(im,centroid,debug=True)
-
-    continue
+    centroid = locate_center_of_specimen(im,debug=False)
+    im_seg = segment_specimen(im,centroid,debug=False)
+    im = im_seg
     
     # find akaze features in image
     im_bw = cv.cvtColor(im, cv.COLOR_BGR2GRAY)
@@ -60,6 +59,8 @@ for fidx in range(len(image_files)):
         descriptor = descriptors[idx]
         print(f"Keypoint at ({kp.pt[0]:.2f}, {kp.pt[1]:.2f}) with size {kp.size:.2f} and angle {kp.angle:.2f} with descriptor length {len(descriptor)}")
     
+    #TODO: remove keypoints near edge of segmentation mask (i.e., near the edge of the specimen) to avoid false matches as boundary is rough
+
     # add keypoints to image
     im = cv.drawKeypoints(im, keypoints, None, color=(0, 255, 0), flags=cv.DRAW_MATCHES_FLAGS_DRAW_RICH_KEYPOINTS)    
 
@@ -83,7 +84,7 @@ for fidx in range(len(image_files)):
         matches = sorted(matches, key=lambda x: x.distance)
 
         # draw matches
-        im_matches = cv.drawMatches(prev_im, all_kp[fidx-1], im, all_kp[fidx], matches[:20], None, flags=cv.DrawMatchesFlags_NOT_DRAW_SINGLE_POINTS)
+        im_matches = cv.drawMatches(prev_im, all_kp[fidx-1], im, all_kp[fidx], matches[:6], None, flags=cv.DrawMatchesFlags_NOT_DRAW_SINGLE_POINTS)
         cv.imshow("Matches", im_matches)
 
     prev_im = im

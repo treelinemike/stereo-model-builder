@@ -64,20 +64,22 @@ def segment_specimen(im, approx_centroid, debug=False):
         cv.imshow("Segmenting specimen",filled_image)
         cv.waitKey(0)
 
-
     # Bitwise-AND mask and original image
-    #segmented_image = cv.bitwise_and(image, image, mask=mask)
+    segmented_image = cv.bitwise_and(im, im, mask=filled_image)
+    if debug:
+        cv.imshow("Segmenting specimen",segmented_image)
+        cv.waitKey(0)
     
-    return im
+    return segmented_image
 
-def locate_center_of_specimen(image, debug = False):
+def locate_center_of_specimen(im, debug = False):
     """
     Find center of reddest section of image after blurring
     Returns coordinates of centroid of reddest region
     This point can be used to later select the correct region during segmentation
     """
     # convert to HSV
-    hsv = cv.cvtColor(image, cv.COLOR_BGR2HSV)   # note: opencv uses H: 0-180, S: 0-255, V: 0-255
+    hsv = cv.cvtColor(im, cv.COLOR_BGR2HSV)   # note: opencv uses H: 0-180, S: 0-255, V: 0-255
     max_hue = np.max(hsv[:,:,0])
     if debug:
         print(f"Max hue value: {max_hue}")
@@ -124,18 +126,16 @@ def locate_center_of_specimen(image, debug = False):
     label = np.argmax(stats[:, cv.CC_STAT_AREA])  # find the largest component
     label_val = label + 1  # add 1 to get the label value in the labels array
     cX, cY = centroids[label]
-    
-    mask = np.ones(labels.shape, dtype=np.int32)
-    mask = cv.compare(labels, label_val*mask, cv.CMP_EQ)
-    if debug:
-        cv.imshow("Finding centroid",mask)
-        cv.waitKey(0)
 
     # plot centroid on the image
-    im_with_centroid = image.copy() # copy image so we don't mess with the original 
-    im_with_centroid = cv.circle(im_with_centroid, (int(cX), int(cY)), 8, (255, 255, 255), -1)
-    im_with_centroid = cv.circle(im_with_centroid, (int(cX), int(cY)), 5, (0, 255, 0), -1)
     if debug:
+        mask = np.ones(labels.shape, dtype=np.int32)
+        mask = cv.compare(labels, label_val*mask, cv.CMP_EQ)
+        cv.imshow("Finding centroid",mask)
+        cv.waitKey(0)
+        im_with_centroid = im.copy() # copy image so we don't mess with the original 
+        im_with_centroid = cv.circle(im_with_centroid, (int(cX), int(cY)), 8, (255, 255, 255), -1)
+        im_with_centroid = cv.circle(im_with_centroid, (int(cX), int(cY)), 5, (0, 255, 0), -1)
         cv.imshow("Finding centroid", im_with_centroid)   
         cv.waitKey(0)
         cv.destroyAllWindows()
